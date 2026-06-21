@@ -291,15 +291,16 @@ apply_binding() {
 	generate_helper
 
 	case $env in
-	hyprland)
+		hyprland)
 		local h
 		h=$(norm_hypr "$COMB_MODS" "$COMB_KEY")
 		local hmods="${h%,*}" hkey="${h#*,}"
 		hyprctl --batch "keyword bind $hmods,$hkey,exec,$HELPER $mode" >/dev/null 2>&1 || hyprctl keyword bind "$hmods,$hkey,exec,$HELPER $mode" >/dev/null 2>&1 || echo -e "${Y}⚠${NC} hyprctl bind failed"
 		echo -e "${G}✓${NC} Bound: $combo → $mode (Hyprland)"
-		if [[ -f ~/.config/hypr/hyprland.conf ]] && ! grep -q "nubsot/hyprland.conf" ~/.config/hypr/hyprland.conf 2>/dev/null; then
-			echo -e "${Y}⚠${NC} Persist: add to ~/.config/hypr/hyprland.conf:"
-			echo "    source = $HYPRLAND_CONF"
+		mkdir -p "$(dirname ~/.config/hypr/hyprland.conf)"
+		touch ~/.config/hypr/hyprland.conf
+		if ! grep -q "nubsot/hyprland.conf" ~/.config/hypr/hyprland.conf 2>/dev/null; then
+			echo "source = $HYPRLAND_CONF" >> ~/.config/hypr/hyprland.conf
 		fi
 		;;
 	hyprland-ml4w)
@@ -419,6 +420,7 @@ case $1 in
 --help|-h) usage ;;
 list) list_bindings ;;
 remove) [[ -z ${2:-} ]] && usage; remove_binding "$2" ;;
+restore) regenerate_all ;;
 --select|--full) take_screenshot "${1#--}" ;;
 *)
 	[[ $# -lt 2 ]] && usage
