@@ -36,7 +36,9 @@ mkdir -p "$CONFIG_DIR" "$SCREENSHOT_DIR"
 
 detect_env() {
 	if command -v hyprctl &>/dev/null && [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
-		echo "hyprland"
+		if [[ -f ~/.config/hypr/hyprland.lua ]]; then echo "hyprland-ml4w"
+		else echo "hyprland"
+		fi
 	elif [[ -n "${SWAYSOCK:-}" ]]; then
 		echo "sway"
 	elif [[ "${XDG_SESSION_TYPE:-}" == "wayland" ]]; then
@@ -251,7 +253,8 @@ HELPER_EOF
 regenerate_hypr_conf() {
 	: > "$HYPRLAND_CONF"
 	[[ ! -f $BINDINGS_FILE ]] && return
-	local c m
+	local c m ml4w=false
+	[[ -f ~/.config/hypr/hyprland.lua ]] && ml4w=true
 	while IFS=' ' read -r c m; do
 		[[ -z $c ]] && continue
 		parse_combo "$c"
@@ -260,6 +263,21 @@ regenerate_hypr_conf() {
 		local hmods="${h%,*}" hkey="${h#*,}"
 		echo "bind = $hmods, $hkey, exec, $HELPER $m" >> "$HYPRLAND_CONF"
 	done < "$BINDINGS_FILE"
+	if $ml4w; then
+		local custom_lua="$HOME/.config/hypr/custom.lua"
+		: > "$custom_lua"
+		echo "-- nubsot screenshot bindings" >> "$custom_lua"
+		local mode_disp
+		while IFS=' ' read -r c m; do
+			[[ -z $c ]] && continue
+			parse_combo "$c"
+			local h
+			h=$(norm_hypr "$COMB_MODS" "$COMB_KEY")
+			local hmods="${h%,*}" hkey="${h#*,}"
+			[[ $m == select ]] && mode_disp="region" || mode_disp="fullscreen"
+			echo "hl.bind(\"$hmods + $hkey\", hl.dsp.exec_cmd(\"$HELPER $m\"), { description = \"ns screenshot $mode_disp\" })" >> "$custom_lua"
+		done < "$BINDINGS_FILE"
+	fi
 	hyprctl reload >/dev/null 2>&1 || true
 }
 
@@ -283,6 +301,21 @@ apply_binding() {
 			echo -e "${Y}⚠${NC} Persist: add to ~/.config/hypr/hyprland.conf:"
 			echo "    source = $HYPRLAND_CONF"
 		fi
+		;;
+	hyprland-ml4w)
+		local h
+		h=$(norm_hypr "$COMB_MODS" "$COMB_KEY")
+		local hmods="${h%,*}" hkey="${h#*,}"
+		local mode_disp
+		[[ $mode == select ]] && mode_disp="region" || mode_disp="fullscreen"
+		local custom_lua="$HOME/.config/hypr/custom.lua"
+		if ! grep -q "nubsot screenshot" "$custom_lua" 2>/dev/null; then
+			echo "" >> "$custom_lua"
+			echo "-- nubsot screenshot bindings" >> "$custom_lua"
+		fi
+		echo "hl.bind(\"$hmods + $hkey\", hl.dsp.exec_cmd(\"$HELPER $mode\"), { description = \"ns screenshot $mode_disp\" })" >> "$custom_lua"
+		hyprctl reload >/dev/null 2>&1 || true
+		echo -e "${G}✓${NC} Bound: $combo → $mode (Hyprland ML4W)"
 		;;
 	sway)
 		local h
@@ -377,6 +410,8 @@ regenerate_all() {
 }
 
 # ─── MAIN ───
+
+[[ ${BASH_SOURCE[0]} == "$0" ]] || return 0  # allow sourcing
 
 [[ $# -eq 0 ]] && usage
 
